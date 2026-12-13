@@ -1,0 +1,486 @@
+{
+  "entities": {
+    "Organization": {
+      "title": "Organization",
+      "description": "Identitas dan konfigurasi SKPD serta format penomoran BKU dan laporan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "regencyName": { "type": "string", "maxLength": 200 },
+        "skpdCode": { "type": "string", "maxLength": 64 },
+        "skpdName": { "type": "string", "maxLength": 250 },
+        "skpdShortName": { "type": "string", "maxLength": 64 },
+        "currency": { "type": "string", "maxLength": 16 },
+        "citySignature": { "type": "string", "maxLength": 100 },
+        "bkuFormatPattern": { "type": "string", "maxLength": 128 },
+        "bkuPrefixCode": { "type": "string", "maxLength": 64 },
+        "bkuResetMode": { "type": "string", "enum": ["MONTHLY", "YEARLY"] },
+        "bkuStartSeq": { "type": "number" },
+        "npdFormatPattern": { "type": "string", "maxLength": 128 },
+        "npdPrefixCode": { "type": "string", "maxLength": 64 },
+        "npdResetMode": { "type": "string", "enum": ["MONTHLY", "YEARLY"] },
+        "npdStartSeq": { "type": "number" },
+        "kopShowLogo": { "type": "boolean" },
+        "kopLogoDataUrl": { "type": "string", "maxLength": 150000 },
+        "kopLine1": { "type": "string", "maxLength": 200 },
+        "kopLine2": { "type": "string", "maxLength": 250 },
+        "kopAddress": { "type": "string", "maxLength": 250 },
+        "kopContact": { "type": "string", "maxLength": 200 },
+        "reportFooterNote": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "regencyName", "skpdCode", "skpdName", "skpdShortName", "currency"]
+    },
+    "FiscalYear": {
+      "title": "FiscalYear",
+      "description": "Tahun anggaran aktif dan pengaturan versi anggaran yang berlaku.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "year": { "type": "number" },
+        "label": { "type": "string", "maxLength": 64 },
+        "isActive": { "type": "boolean" },
+        "activeBudgetVersion": { "type": "string", "enum": ["DEFINITIF", "PERUBAHAN"] },
+        "isClosed": { "type": "boolean" }
+      },
+      "required": ["id", "year", "label", "isActive", "activeBudgetVersion"]
+    },
+    "Activity": {
+      "title": "Activity",
+      "description": "Master Kegiatan SKPD per tahun anggaran.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fiscalYearId": { "type": "string", "maxLength": 64 },
+        "code": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 400 },
+        "paKpaOfficialId": { "type": "string", "maxLength": 128 },
+        "paKpaUid": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "fiscalYearId", "code", "name", "isActive"]
+    },
+    "SubActivity": {
+      "title": "SubActivity",
+      "description": "Master Sub Kegiatan di bawah Kegiatan induk beserta penanggung jawab.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fiscalYearId": { "type": "string", "maxLength": 64 },
+        "activityId": { "type": "string", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 500 },
+        "paKpaOfficialId": { "type": "string", "maxLength": 128 },
+        "pptkOfficialId": { "type": "string", "maxLength": 128 },
+        "treasurerOfficialId": { "type": "string", "maxLength": 128 },
+        "paKpaUid": { "type": "string", "maxLength": 128 },
+        "pptkUid": { "type": "string", "maxLength": 128 },
+        "treasurerUid": { "type": "string", "maxLength": 128 },
+        "pbppOfficialIds": { "type": "array", "items": { "type": "string" } },
+        "pbppUids": { "type": "array", "items": { "type": "string" } },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "fiscalYearId", "activityId", "code", "name", "isActive"]
+    },
+    "BudgetAccount": {
+      "title": "BudgetAccount",
+      "description": "Master Rekening Belanja dan pagu definitif/perubahan/aktif.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fiscalYearId": { "type": "string", "maxLength": 64 },
+        "activityId": { "type": "string", "maxLength": 128 },
+        "subActivityId": { "type": "string", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 400 },
+        "expenseType": { "type": "string", "maxLength": 100 },
+        "fundingSource": { "type": "string", "maxLength": 100 },
+        "definitiveAmount": { "type": "number" },
+        "revisedAmount": { "type": "number" },
+        "activeAmount": { "type": "number" },
+        "paKpaUid": { "type": "string", "maxLength": 128 },
+        "pptkUid": { "type": "string", "maxLength": 128 },
+        "treasurerUid": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "fiscalYearId", "activityId", "subActivityId", "code", "name", "definitiveAmount", "revisedAmount", "activeAmount", "isActive"]
+    },
+    "BudgetVersion": {
+      "title": "BudgetVersion",
+      "description": "Versi anggaran definitif maupun perubahan beserta status penetapannya.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fiscalYearId": { "type": "string", "maxLength": 64 },
+        "versionType": { "type": "string", "enum": ["DEFINITIF", "PERUBAHAN"] },
+        "name": { "type": "string", "maxLength": 200 },
+        "effectiveDate": { "type": "string", "maxLength": 32 },
+        "docNumber": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["DRAFT", "DISETUJUI", "BERLAKU"] }
+      },
+      "required": ["id", "fiscalYearId", "versionType", "name", "effectiveDate", "status"]
+    },
+    "BudgetChange": {
+      "title": "BudgetChange",
+      "description": "Riwayat perubahan pagu anggaran per rekening belanja.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fiscalYearId": { "type": "string", "maxLength": 64 },
+        "subActivityId": { "type": "string", "maxLength": 128 },
+        "budgetAccountId": { "type": "string", "maxLength": 128 },
+        "versionId": { "type": "string", "maxLength": 128 },
+        "previousAmount": { "type": "number" },
+        "newAmount": { "type": "number" },
+        "difference": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 500 },
+        "effectiveDate": { "type": "string", "maxLength": 32 },
+        "docNumber": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["DRAFT", "DISETUJUI", "BERLAKU"] },
+        "changedByUid": { "type": "string", "maxLength": 128 },
+        "changedByName": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fiscalYearId", "subActivityId", "budgetAccountId", "previousAmount", "newAmount", "difference", "reason", "effectiveDate", "status", "changedByUid", "changedByName"]
+    },
+    "Official": {
+      "title": "Official",
+      "description": "Profil Pejabat SKPD (PA, KPA, PPTK, BP, BPP, PBPP).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fiscalYearId": { "type": "string", "maxLength": 64 },
+        "fullName": { "type": "string", "maxLength": 200 },
+        "frontTitle": { "type": "string", "maxLength": 64 },
+        "backTitle": { "type": "string", "maxLength": 64 },
+        "nip": { "type": "string", "maxLength": 64 },
+        "skpd": { "type": "string", "maxLength": 250 },
+        "position": { "type": "string", "maxLength": 200 },
+        "officialType": { "type": "string", "enum": ["PA", "KPA", "PPTK", "BP", "BPP", "PBPP"] },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "fiscalYearId", "fullName", "nip", "skpd", "position", "officialType", "isActive"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Penugasan dan riwayat pergantian pejabat pada kegiatan dan sub kegiatan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fiscalYearId": { "type": "string", "maxLength": 64 },
+        "activityId": { "type": "string", "maxLength": 128 },
+        "subActivityId": { "type": "string", "maxLength": 128 },
+        "paKpaOfficialId": { "type": "string", "maxLength": 128 },
+        "pptkOfficialId": { "type": "string", "maxLength": 128 },
+        "treasurerOfficialId": { "type": "string", "maxLength": 128 },
+        "pbppOfficialIds": { "type": "array", "items": { "type": "string" } },
+        "effectiveDate": { "type": "string", "maxLength": 32 },
+        "isActive": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["id", "fiscalYearId", "activityId", "subActivityId", "paKpaOfficialId", "pptkOfficialId", "treasurerOfficialId", "effectiveDate", "isActive"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Profil pengguna login dan hak akses berbasis peran.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["ADMIN", "PA_KPA", "PPTK", "BP", "BPP", "PBPP"] },
+        "officialId": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "email", "displayName", "role", "isActive"]
+    },
+    "UserInvite": {
+      "title": "UserInvite",
+      "description": "Pra-registrasi email pengguna dan peran oleh Administrator.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["ADMIN", "PA_KPA", "PPTK", "BP", "BPP", "PBPP"] },
+        "officialId": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "email", "displayName", "role", "isActive"]
+    },
+    "TaxType": {
+      "title": "TaxType",
+      "description": "Master jenis pajak daerah/pusat untuk pemotongan belanja.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "taxCode": { "type": "string", "maxLength": 64 },
+        "taxName": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["AKTIF", "NONAKTIF"] },
+        "defaultRate": { "type": "number" },
+        "calculationMethod": { "type": "string", "enum": ["PERCENT_BRUTO", "PERCENT_DPP", "FIXED", "MANUAL"] },
+        "taxBase": { "type": "string", "maxLength": 128 },
+        "effectiveStartDate": { "type": "string", "maxLength": 32 },
+        "effectiveEndDate": { "type": "string", "maxLength": 32 },
+        "description": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["id", "taxCode", "taxName", "status", "defaultRate", "calculationMethod", "taxBase", "effectiveStartDate"]
+    },
+    "TaxRate": {
+      "title": "TaxRate",
+      "description": "Riwayat dan konfigurasi tarif pajak berdasarkan masa berlaku.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "taxTypeId": { "type": "string", "maxLength": 128 },
+        "rate": { "type": "number" },
+        "calculationMethod": { "type": "string", "enum": ["PERCENT_BRUTO", "PERCENT_DPP", "FIXED", "MANUAL"] },
+        "taxBase": { "type": "string", "maxLength": 128 },
+        "effectiveStartDate": { "type": "string", "maxLength": 32 },
+        "effectiveEndDate": { "type": "string", "maxLength": 32 },
+        "isActive": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["id", "taxTypeId", "rate", "calculationMethod", "taxBase", "effectiveStartDate", "isActive"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Transaksi operasional terintegrasi (NPD, Belanja, Penerimaan/Pengeluaran Lain).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fiscalYearId": { "type": "string", "maxLength": 64 },
+        "txKind": { "type": "string", "enum": ["NPD_PENERIMAAN", "BELANJA", "PENERIMAAN_LAIN", "PENGELUARAN_LAIN"] },
+        "txDate": { "type": "string", "maxLength": 32 },
+        "month": { "type": "number" },
+        "txNumber": { "type": "string", "maxLength": 128 },
+        "bkuNumber": { "type": "string", "maxLength": 128 },
+        "proofNumber": { "type": "string", "maxLength": 128 },
+        "spjNumber": { "type": "string", "maxLength": 128 },
+        "activityId": { "type": "string", "maxLength": 128 },
+        "subActivityId": { "type": "string", "maxLength": 128 },
+        "budgetAccountId": { "type": "string", "maxLength": 128 },
+        "treasurerOfficialId": { "type": "string", "maxLength": 128 },
+        "paKpaUid": { "type": "string", "maxLength": 128 },
+        "pptkUid": { "type": "string", "maxLength": 128 },
+        "treasurerUid": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 800 },
+        "recipientName": { "type": "string", "maxLength": 200 },
+        "paymentMethod": { "type": "string", "enum": ["LS_GAJI", "LS_BARANG_JASA", "UP", "GU", "TU", "NON_BELANJA"] },
+        "expenseCategory": { "type": "string", "maxLength": 128 },
+        "grossAmount": { "type": "number" },
+        "totalTaxAmount": { "type": "number" },
+        "netAmount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "supportingDocName": { "type": "string", "maxLength": 250 },
+        "status": { "type": "string", "enum": ["AKTIF", "DIKOREKSI", "DIBATALKAN", "DIKUNCI"] },
+        "reversedFromId": { "type": "string", "maxLength": 128 },
+        "correctionReason": { "type": "string", "maxLength": 400 },
+        "createdByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "fiscalYearId", "txKind", "txDate", "month", "txNumber", "activityId", "subActivityId", "treasurerOfficialId", "description", "paymentMethod", "grossAmount", "totalTaxAmount", "netAmount", "status", "createdByUid"]
+    },
+    "TransactionTax": {
+      "title": "TransactionTax",
+      "description": "Pemotongan pajak yang melekat pada transaksi belanja.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fiscalYearId": { "type": "string", "maxLength": 64 },
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "subActivityId": { "type": "string", "maxLength": 128 },
+        "treasurerOfficialId": { "type": "string", "maxLength": 128 },
+        "paKpaUid": { "type": "string", "maxLength": 128 },
+        "pptkUid": { "type": "string", "maxLength": 128 },
+        "treasurerUid": { "type": "string", "maxLength": 128 },
+        "taxTypeId": { "type": "string", "maxLength": 128 },
+        "taxCode": { "type": "string", "maxLength": 64 },
+        "taxName": { "type": "string", "maxLength": 128 },
+        "taxBaseAmount": { "type": "number" },
+        "rate": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "withholdingDate": { "type": "string", "maxLength": 32 },
+        "month": { "type": "number" },
+        "withholdingReference": { "type": "string", "maxLength": 128 },
+        "paidAmount": { "type": "number" },
+        "remainingAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["BELUM_DISETOR", "SEBAGIAN_DISETOR", "SUDAH_DISETOR"] },
+        "description": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["AKTIF", "DIBATALKAN"] }
+      },
+      "required": ["id", "fiscalYearId", "transactionId", "subActivityId", "treasurerOfficialId", "taxTypeId", "taxCode", "taxName", "taxBaseAmount", "rate", "taxAmount", "withholdingDate", "month", "paidAmount", "remainingAmount", "paymentStatus", "description", "status"]
+    },
+    "TaxPayment": {
+      "title": "TaxPayment",
+      "description": "Transaksi penyetoran pajak ke kas negara.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fiscalYearId": { "type": "string", "maxLength": 64 },
+        "subActivityId": { "type": "string", "maxLength": 128 },
+        "treasurerOfficialId": { "type": "string", "maxLength": 128 },
+        "paKpaUid": { "type": "string", "maxLength": 128 },
+        "pptkUid": { "type": "string", "maxLength": 128 },
+        "treasurerUid": { "type": "string", "maxLength": 128 },
+        "paymentDate": { "type": "string", "maxLength": 32 },
+        "month": { "type": "number" },
+        "paymentReference": { "type": "string", "maxLength": 128 },
+        "taxTypeId": { "type": "string", "maxLength": 128 },
+        "taxCode": { "type": "string", "maxLength": 64 },
+        "taxName": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "ntpn": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 600 },
+        "proofFileName": { "type": "string", "maxLength": 250 },
+        "status": { "type": "string", "enum": ["AKTIF", "DIBATALKAN"] }
+      },
+      "required": ["id", "fiscalYearId", "subActivityId", "treasurerOfficialId", "paymentDate", "month", "paymentReference", "taxTypeId", "taxCode", "taxName", "amount", "description", "status"]
+    },
+    "TaxPaymentAllocation": {
+      "title": "TaxPaymentAllocation",
+      "description": "Alokasi nilai penyetoran pajak terhadap pemotongan pajak.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fiscalYearId": { "type": "string", "maxLength": 64 },
+        "taxPaymentId": { "type": "string", "maxLength": 128 },
+        "transactionTaxId": { "type": "string", "maxLength": 128 },
+        "allocatedAmount": { "type": "number" },
+        "treasurerUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "fiscalYearId", "taxPaymentId", "transactionTaxId", "allocatedAmount"]
+    },
+    "CashAccount": {
+      "title": "CashAccount",
+      "description": "Rincian posisi kas tunai dan saldo bank bendahara.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fiscalYearId": { "type": "string", "maxLength": 64 },
+        "subActivityId": { "type": "string", "maxLength": 128 },
+        "treasurerOfficialId": { "type": "string", "maxLength": 128 },
+        "treasurerUid": { "type": "string", "maxLength": 128 },
+        "cashOnHand": { "type": "number" },
+        "bankBalance": { "type": "number" },
+        "openingBalance": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["id", "fiscalYearId", "subActivityId", "treasurerOfficialId", "cashOnHand", "bankBalance", "openingBalance"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Jejak audit perubahan data anggaran, penugasan, transaksi, dan pajak.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fiscalYearId": { "type": "string", "maxLength": 64 },
+        "entityType": { "type": "string", "maxLength": 64 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 64 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 200 },
+        "actorRole": { "type": "string", "maxLength": 32 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "beforeSummary": { "type": "string", "maxLength": 1000 },
+        "afterSummary": { "type": "string", "maxLength": 1000 },
+        "timestamp": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "fiscalYearId", "entityType", "entityId", "action", "actorUid", "actorName", "actorRole", "timestamp"]
+    },
+    "RolePermission": {
+      "title": "RolePermission",
+      "description": "Konfigurasi daftar menu dan hak akses yang dapat dipilih per peran (ADMIN, PA_KPA, PPTK, BP, BPP, PBPP).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["ADMIN", "PA_KPA", "PPTK", "BP", "BPP", "PBPP"] },
+        "label": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 400 },
+        "allowedMenus": { "type": "array", "items": { "type": "string" } },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "label", "description", "allowedMenus", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Identitas SKPD dan konfigurasi BKU/laporan."
+    },
+    "/fiscal_years/{fyId}": {
+      "schema": { "$ref": "#/entities/FiscalYear" },
+      "description": "Daftar tahun anggaran multi-tahun."
+    },
+    "/activities/{actId}": {
+      "schema": { "$ref": "#/entities/Activity" },
+      "description": "Master Kegiatan per tahun anggaran."
+    },
+    "/sub_activities/{subActId}": {
+      "schema": { "$ref": "#/entities/SubActivity" },
+      "description": "Master Sub Kegiatan dan penugasan pejabat."
+    },
+    "/budget_accounts/{accId}": {
+      "schema": { "$ref": "#/entities/BudgetAccount" },
+      "description": "Master Rekening Belanja dan pagu anggaran."
+    },
+    "/budget_versions/{verId}": {
+      "schema": { "$ref": "#/entities/BudgetVersion" },
+      "description": "Versi anggaran definitif dan perubahan."
+    },
+    "/budget_changes/{chgId}": {
+      "schema": { "$ref": "#/entities/BudgetChange" },
+      "description": "Riwayat usulan dan penetapan perubahan anggaran."
+    },
+    "/officials/{offId}": {
+      "schema": { "$ref": "#/entities/Official" },
+      "description": "Profil Pejabat SKPD."
+    },
+    "/assignments/{asgId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "Riwayat penugasan PA/KPA, PPTK, dan BP/BPP."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Akun pengguna login dan peran RBAC."
+    },
+    "/user_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/UserInvite" },
+      "description": "Daftar email pengguna yang didaftarkan oleh Administrator."
+    },
+    "/tax_types/{taxTypeId}": {
+      "schema": { "$ref": "#/entities/TaxType" },
+      "description": "Master jenis pajak."
+    },
+    "/tax_rates/{rateId}": {
+      "schema": { "$ref": "#/entities/TaxRate" },
+      "description": "Pengaturan dan riwayat tarif pajak."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Transaksi penerimaan NPD dan pengeluaran belanja."
+    },
+    "/transaction_taxes/{txTaxId}": {
+      "schema": { "$ref": "#/entities/TransactionTax" },
+      "description": "Data pemotongan pajak per transaksi belanja."
+    },
+    "/tax_payments/{payId}": {
+      "schema": { "$ref": "#/entities/TaxPayment" },
+      "description": "Data penyetoran pajak."
+    },
+    "/tax_payment_allocations/{allocId}": {
+      "schema": { "$ref": "#/entities/TaxPaymentAllocation" },
+      "description": "Alokasi penyetoran pajak ke transaksi pemotongan."
+    },
+    "/cash_accounts/{cashId}": {
+      "schema": { "$ref": "#/entities/CashAccount" },
+      "description": "Posisi saldo tunai dan bank."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Jejak audit seluruh perubahan."
+    },
+    "/role_permissions/{roleId}": {
+      "schema": { "$ref": "#/entities/RolePermission" },
+      "description": "Konfigurasi hak akses menu per peran (Role Management)."
+    }
+  }
+}

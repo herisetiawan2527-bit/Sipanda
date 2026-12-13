@@ -1,0 +1,675 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Security Primitives ----------
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNipAuthUser() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('^[0-9]{6,30}@nip\\.sipanda\\.id$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null && (request.auth.token.email_verified == true || isNipAuthUser());
+    }
+
+    function isBootstrappedAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'herisetiawan2527@gmail.com';
+    }
+
+    function userExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return isBootstrappedAdmin() || (isSignedIn() && userExists() && userDoc().isActive == true);
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isActiveUser() && userDoc().role == 'ADMIN');
+    }
+
+    function isPaKpa() {
+      return isActiveUser() && userDoc().role == 'PA_KPA';
+    }
+
+    function isBp() {
+      return isActiveUser() && userDoc().role == 'BP';
+    }
+
+    function isTreasurer() {
+      return isActiveUser() && (userDoc().role == 'BP' || userDoc().role == 'BPP');
+    }
+
+    function isPbpp() {
+      return isActiveUser() && userDoc().role == 'PBPP';
+    }
+
+    function isValidRole(role) {
+      return role in ['ADMIN', 'PA_KPA', 'PPTK', 'BP', 'BPP', 'PBPP'];
+    }
+
+    function isValidBoundedList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen;
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidOrganization(data) {
+      return data.keys().hasAll(['id', 'regencyName', 'skpdCode', 'skpdName', 'skpdShortName', 'currency', 'citySignature', 'bkuFormatPattern', 'bkuPrefixCode', 'reportFooterNote', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'regencyName', 'skpdCode', 'skpdName', 'skpdShortName', 'currency', 'citySignature', 'bkuFormatPattern', 'bkuPrefixCode', 'bkuResetMode', 'bkuStartSeq', 'npdFormatPattern', 'npdPrefixCode', 'npdResetMode', 'npdStartSeq', 'kopShowLogo', 'kopLogoDataUrl', 'kopLine1', 'kopLine2', 'kopAddress', 'kopContact', 'reportFooterNote', 'updatedAt'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.regencyName is string && data.regencyName.size() > 0 && data.regencyName.size() <= 200
+        && data.skpdCode is string && data.skpdCode.size() > 0 && data.skpdCode.size() <= 64
+        && data.skpdName is string && data.skpdName.size() > 0 && data.skpdName.size() <= 250
+        && data.skpdShortName is string && data.skpdShortName.size() > 0 && data.skpdShortName.size() <= 64
+        && data.currency is string && data.currency.size() > 0 && data.currency.size() <= 16
+        && data.citySignature is string && data.citySignature.size() <= 100
+        && data.bkuFormatPattern is string && data.bkuFormatPattern.size() <= 128
+        && data.bkuPrefixCode is string && data.bkuPrefixCode.size() <= 64
+        && (!('bkuResetMode' in data) || (data.bkuResetMode in ['MONTHLY', 'YEARLY']))
+        && (!('bkuStartSeq' in data) || (data.bkuStartSeq is number && data.bkuStartSeq >= 1 && data.bkuStartSeq <= 999999))
+        && (!('npdFormatPattern' in data) || (data.npdFormatPattern is string && data.npdFormatPattern.size() <= 128))
+        && (!('npdPrefixCode' in data) || (data.npdPrefixCode is string && data.npdPrefixCode.size() <= 64))
+        && (!('npdResetMode' in data) || (data.npdResetMode in ['MONTHLY', 'YEARLY']))
+        && (!('npdStartSeq' in data) || (data.npdStartSeq is number && data.npdStartSeq >= 1 && data.npdStartSeq <= 999999))
+        && (!('kopShowLogo' in data) || data.kopShowLogo is bool)
+        && (!('kopLogoDataUrl' in data) || (data.kopLogoDataUrl is string && data.kopLogoDataUrl.size() <= 150000))
+        && (!('kopLine1' in data) || (data.kopLine1 is string && data.kopLine1.size() <= 200))
+        && (!('kopLine2' in data) || (data.kopLine2 is string && data.kopLine2.size() <= 250))
+        && (!('kopAddress' in data) || (data.kopAddress is string && data.kopAddress.size() <= 250))
+        && (!('kopContact' in data) || (data.kopContact is string && data.kopContact.size() <= 200))
+        && data.reportFooterNote is string && data.reportFooterNote.size() <= 300
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidFiscalYear(data) {
+      return data.keys().hasAll(['id', 'year', 'label', 'isActive', 'activeBudgetVersion', 'isClosed'])
+        && data.keys().hasOnly(['id', 'year', 'label', 'isActive', 'activeBudgetVersion', 'isClosed'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 64
+        && data.year is number && data.year >= 2020 && data.year <= 2100
+        && data.label is string && data.label.size() > 0 && data.label.size() <= 64
+        && data.isActive is bool
+        && data.activeBudgetVersion in ['DEFINITIF', 'PERUBAHAN']
+        && data.isClosed is bool;
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['id', 'fiscalYearId', 'code', 'name', 'paKpaOfficialId', 'paKpaUid', 'isActive'])
+        && data.keys().hasOnly(['id', 'fiscalYearId', 'code', 'name', 'paKpaOfficialId', 'paKpaUid', 'isActive'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.fiscalYearId is string && data.fiscalYearId.size() > 0 && data.fiscalYearId.size() <= 64
+        && data.code is string && data.code.size() > 0 && data.code.size() <= 64
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 400
+        && data.paKpaOfficialId is string && data.paKpaOfficialId.size() <= 128
+        && data.paKpaUid is string && data.paKpaUid.size() <= 128
+        && data.isActive is bool;
+    }
+
+    function isValidSubActivity(data) {
+      return data.keys().hasAll(['id', 'fiscalYearId', 'activityId', 'code', 'name', 'paKpaOfficialId', 'pptkOfficialId', 'treasurerOfficialId', 'paKpaUid', 'pptkUid', 'treasurerUid', 'isActive'])
+        && data.keys().hasOnly(['id', 'fiscalYearId', 'activityId', 'code', 'name', 'paKpaOfficialId', 'pptkOfficialId', 'treasurerOfficialId', 'paKpaUid', 'pptkUid', 'treasurerUid', 'pbppOfficialIds', 'pbppUids', 'isActive'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.fiscalYearId is string && data.fiscalYearId.size() > 0 && data.fiscalYearId.size() <= 64
+        && data.activityId is string && data.activityId.size() > 0 && data.activityId.size() <= 128
+        && data.code is string && data.code.size() > 0 && data.code.size() <= 64
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 500
+        && data.paKpaOfficialId is string && data.paKpaOfficialId.size() <= 128
+        && data.pptkOfficialId is string && data.pptkOfficialId.size() <= 128
+        && data.treasurerOfficialId is string && data.treasurerOfficialId.size() <= 128
+        && data.paKpaUid is string && data.paKpaUid.size() <= 128
+        && data.pptkUid is string && data.pptkUid.size() <= 128
+        && data.treasurerUid is string && data.treasurerUid.size() <= 128
+        && (!('pbppOfficialIds' in data) || isValidBoundedList(data.pbppOfficialIds, 20))
+        && (!('pbppUids' in data) || isValidBoundedList(data.pbppUids, 20))
+        && data.isActive is bool;
+    }
+
+    function isValidBudgetAccount(data) {
+      return data.keys().hasAll(['id', 'fiscalYearId', 'activityId', 'subActivityId', 'code', 'name', 'expenseType', 'fundingSource', 'definitiveAmount', 'revisedAmount', 'activeAmount', 'paKpaUid', 'pptkUid', 'treasurerUid', 'isActive'])
+        && data.keys().hasOnly(['id', 'fiscalYearId', 'activityId', 'subActivityId', 'code', 'name', 'expenseType', 'fundingSource', 'definitiveAmount', 'revisedAmount', 'activeAmount', 'paKpaUid', 'pptkUid', 'treasurerUid', 'isActive'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.fiscalYearId is string && data.fiscalYearId.size() > 0 && data.fiscalYearId.size() <= 64
+        && data.activityId is string && data.activityId.size() > 0 && data.activityId.size() <= 128
+        && data.subActivityId is string && data.subActivityId.size() > 0 && data.subActivityId.size() <= 128
+        && data.code is string && data.code.size() > 0 && data.code.size() <= 64
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 400
+        && data.expenseType is string && data.expenseType.size() <= 100
+        && data.fundingSource is string && data.fundingSource.size() <= 100
+        && data.definitiveAmount is number && data.definitiveAmount >= 0
+        && data.revisedAmount is number && data.revisedAmount >= 0
+        && data.activeAmount is number && data.activeAmount >= 0
+        && data.paKpaUid is string && data.paKpaUid.size() <= 128
+        && data.pptkUid is string && data.pptkUid.size() <= 128
+        && data.treasurerUid is string && data.treasurerUid.size() <= 128
+        && data.isActive is bool;
+    }
+
+    function isValidBudgetVersion(data) {
+      return data.keys().hasAll(['id', 'fiscalYearId', 'versionType', 'name', 'effectiveDate', 'docNumber', 'status'])
+        && data.keys().hasOnly(['id', 'fiscalYearId', 'versionType', 'name', 'effectiveDate', 'docNumber', 'status'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.fiscalYearId is string && data.fiscalYearId.size() > 0 && data.fiscalYearId.size() <= 64
+        && data.versionType in ['DEFINITIF', 'PERUBAHAN']
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 200
+        && data.effectiveDate is string && data.effectiveDate.size() <= 32
+        && data.docNumber is string && data.docNumber.size() <= 128
+        && data.status in ['DRAFT', 'DISETUJUI', 'BERLAKU'];
+    }
+
+    function isValidBudgetChange(data) {
+      return data.keys().hasAll(['id', 'fiscalYearId', 'subActivityId', 'budgetAccountId', 'versionId', 'previousAmount', 'newAmount', 'difference', 'reason', 'effectiveDate', 'docNumber', 'status', 'changedByUid', 'changedByName', 'createdAt'])
+        && data.keys().hasOnly(['id', 'fiscalYearId', 'subActivityId', 'budgetAccountId', 'versionId', 'previousAmount', 'newAmount', 'difference', 'reason', 'effectiveDate', 'docNumber', 'status', 'changedByUid', 'changedByName', 'createdAt'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.fiscalYearId is string && data.fiscalYearId.size() > 0 && data.fiscalYearId.size() <= 64
+        && data.subActivityId is string && data.subActivityId.size() > 0 && data.subActivityId.size() <= 128
+        && data.budgetAccountId is string && data.budgetAccountId.size() > 0 && data.budgetAccountId.size() <= 128
+        && data.versionId is string && data.versionId.size() <= 128
+        && data.previousAmount is number && data.previousAmount >= 0
+        && data.newAmount is number && data.newAmount >= 0
+        && data.difference is number
+        && data.reason is string && data.reason.size() > 0 && data.reason.size() <= 500
+        && data.effectiveDate is string && data.effectiveDate.size() <= 32
+        && data.docNumber is string && data.docNumber.size() <= 128
+        && data.status in ['DRAFT', 'DISETUJUI', 'BERLAKU']
+        && data.changedByUid is string && data.changedByUid.size() > 0 && data.changedByUid.size() <= 128
+        && data.changedByName is string && data.changedByName.size() > 0 && data.changedByName.size() <= 200
+        && data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidOfficial(data) {
+      return data.keys().hasAll(['id', 'fiscalYearId', 'fullName', 'frontTitle', 'backTitle', 'nip', 'skpd', 'position', 'officialType', 'isActive'])
+        && data.keys().hasOnly(['id', 'fiscalYearId', 'fullName', 'frontTitle', 'backTitle', 'nip', 'skpd', 'position', 'officialType', 'isActive'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.fiscalYearId is string && data.fiscalYearId.size() > 0 && data.fiscalYearId.size() <= 64
+        && data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 200
+        && data.frontTitle is string && data.frontTitle.size() <= 64
+        && data.backTitle is string && data.backTitle.size() <= 64
+        && data.nip is string && data.nip.size() > 0 && data.nip.size() <= 64
+        && data.skpd is string && data.skpd.size() > 0 && data.skpd.size() <= 250
+        && data.position is string && data.position.size() > 0 && data.position.size() <= 200
+        && data.officialType in ['PA', 'KPA', 'PPTK', 'BP', 'BPP', 'PBPP']
+        && data.isActive is bool;
+    }
+
+    function isValidAssignment(data) {
+      return data.keys().hasAll(['id', 'fiscalYearId', 'activityId', 'subActivityId', 'paKpaOfficialId', 'pptkOfficialId', 'treasurerOfficialId', 'effectiveDate', 'isActive', 'notes'])
+        && data.keys().hasOnly(['id', 'fiscalYearId', 'activityId', 'subActivityId', 'paKpaOfficialId', 'pptkOfficialId', 'treasurerOfficialId', 'pbppOfficialIds', 'effectiveDate', 'isActive', 'notes'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.fiscalYearId is string && data.fiscalYearId.size() > 0 && data.fiscalYearId.size() <= 64
+        && data.activityId is string && data.activityId.size() > 0 && data.activityId.size() <= 128
+        && data.subActivityId is string && data.subActivityId.size() > 0 && data.subActivityId.size() <= 128
+        && data.paKpaOfficialId is string && data.paKpaOfficialId.size() <= 128
+        && data.pptkOfficialId is string && data.pptkOfficialId.size() <= 128
+        && data.treasurerOfficialId is string && data.treasurerOfficialId.size() <= 128
+        && (!('pbppOfficialIds' in data) || isValidBoundedList(data.pbppOfficialIds, 20))
+        && data.effectiveDate is string && data.effectiveDate.size() <= 32
+        && data.isActive is bool
+        && data.notes is string && data.notes.size() <= 400;
+    }
+
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['id', 'email', 'displayName', 'role', 'officialId', 'isActive'])
+        && data.keys().hasOnly(['id', 'email', 'displayName', 'role', 'officialId', 'isActive'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 200
+        && isValidRole(data.role)
+        && data.officialId is string && data.officialId.size() <= 128
+        && data.isActive is bool;
+    }
+
+    function isValidUserInvite(data) {
+      return data.keys().hasAll(['id', 'email', 'displayName', 'role', 'officialId', 'isActive'])
+        && data.keys().hasOnly(['id', 'email', 'displayName', 'role', 'officialId', 'isActive'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.email is string && data.email.size() > 0 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 200
+        && isValidRole(data.role)
+        && data.officialId is string && data.officialId.size() <= 128
+        && data.isActive is bool;
+    }
+
+    function isValidTaxType(data) {
+      return data.keys().hasAll(['id', 'taxCode', 'taxName', 'status', 'defaultRate', 'calculationMethod', 'taxBase', 'effectiveStartDate', 'effectiveEndDate', 'description'])
+        && data.keys().hasOnly(['id', 'taxCode', 'taxName', 'status', 'defaultRate', 'calculationMethod', 'taxBase', 'effectiveStartDate', 'effectiveEndDate', 'description'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.taxCode is string && data.taxCode.size() > 0 && data.taxCode.size() <= 64
+        && data.taxName is string && data.taxName.size() > 0 && data.taxName.size() <= 200
+        && data.status in ['AKTIF', 'NONAKTIF']
+        && data.defaultRate is number && data.defaultRate >= 0
+        && data.calculationMethod in ['PERCENT_BRUTO', 'PERCENT_DPP', 'FIXED', 'MANUAL']
+        && data.taxBase is string && data.taxBase.size() <= 128
+        && data.effectiveStartDate is string && data.effectiveStartDate.size() <= 32
+        && data.effectiveEndDate is string && data.effectiveEndDate.size() <= 32
+        && data.description is string && data.description.size() <= 400;
+    }
+
+    function isValidTaxRate(data) {
+      return data.keys().hasAll(['id', 'taxTypeId', 'rate', 'calculationMethod', 'taxBase', 'effectiveStartDate', 'effectiveEndDate', 'isActive', 'notes'])
+        && data.keys().hasOnly(['id', 'taxTypeId', 'rate', 'calculationMethod', 'taxBase', 'effectiveStartDate', 'effectiveEndDate', 'isActive', 'notes'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.taxTypeId is string && data.taxTypeId.size() > 0 && data.taxTypeId.size() <= 128
+        && data.rate is number && data.rate >= 0
+        && data.calculationMethod in ['PERCENT_BRUTO', 'PERCENT_DPP', 'FIXED', 'MANUAL']
+        && data.taxBase is string && data.taxBase.size() <= 128
+        && data.effectiveStartDate is string && data.effectiveStartDate.size() <= 32
+        && data.effectiveEndDate is string && data.effectiveEndDate.size() <= 32
+        && data.isActive is bool
+        && data.notes is string && data.notes.size() <= 300;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['id', 'fiscalYearId', 'txKind', 'txDate', 'month', 'txNumber', 'bkuNumber', 'proofNumber', 'spjNumber', 'activityId', 'subActivityId', 'budgetAccountId', 'treasurerOfficialId', 'paKpaUid', 'pptkUid', 'treasurerUid', 'viewerUids', 'description', 'recipientName', 'paymentMethod', 'expenseCategory', 'grossAmount', 'totalTaxAmount', 'netAmount', 'notes', 'supportingDocName', 'status', 'reversedFromId', 'correctionReason', 'createdByUid'])
+        && data.keys().hasOnly(['id', 'fiscalYearId', 'txKind', 'txDate', 'month', 'txNumber', 'bkuNumber', 'proofNumber', 'spjNumber', 'activityId', 'subActivityId', 'budgetAccountId', 'treasurerOfficialId', 'paKpaUid', 'pptkUid', 'treasurerUid', 'viewerUids', 'description', 'recipientName', 'paymentMethod', 'expenseCategory', 'grossAmount', 'totalTaxAmount', 'netAmount', 'notes', 'supportingDocName', 'status', 'reversedFromId', 'correctionReason', 'createdByUid'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.fiscalYearId is string && data.fiscalYearId.size() > 0 && data.fiscalYearId.size() <= 64
+        && data.txKind in ['NPD_PENERIMAAN', 'BELANJA', 'PENERIMAAN_LAIN', 'PENGELUARAN_LAIN']
+        && data.txDate is string && data.txDate.size() > 0 && data.txDate.size() <= 32
+        && data.month is number && data.month >= 1 && data.month <= 12
+        && data.txNumber is string && data.txNumber.size() > 0 && data.txNumber.size() <= 128
+        && data.bkuNumber is string && data.bkuNumber.size() <= 128
+        && data.proofNumber is string && data.proofNumber.size() <= 128
+        && data.spjNumber is string && data.spjNumber.size() <= 128
+        && data.activityId is string && data.activityId.size() > 0 && data.activityId.size() <= 128
+        && data.subActivityId is string && data.subActivityId.size() > 0 && data.subActivityId.size() <= 128
+        && data.budgetAccountId is string && data.budgetAccountId.size() <= 128
+        && data.treasurerOfficialId is string && data.treasurerOfficialId.size() > 0 && data.treasurerOfficialId.size() <= 128
+        && data.paKpaUid is string && data.paKpaUid.size() <= 128
+        && data.pptkUid is string && data.pptkUid.size() <= 128
+        && data.treasurerUid is string && data.treasurerUid.size() <= 128
+        && isValidBoundedList(data.viewerUids, 20)
+        && data.description is string && data.description.size() > 0 && data.description.size() <= 800
+        && data.recipientName is string && data.recipientName.size() <= 200
+        && data.paymentMethod in ['LS_GAJI', 'LS_BARANG_JASA', 'UP', 'GU', 'TU', 'NON_BELANJA']
+        && data.expenseCategory is string && data.expenseCategory.size() <= 128
+        && data.grossAmount is number && data.grossAmount >= 0
+        && data.totalTaxAmount is number && data.totalTaxAmount >= 0
+        && data.netAmount is number && data.netAmount >= 0
+        && data.notes is string && data.notes.size() <= 500
+        && data.supportingDocName is string && data.supportingDocName.size() <= 250
+        && data.status in ['AKTIF', 'DIKOREKSI', 'DIBATALKAN', 'DIKUNCI']
+        && data.reversedFromId is string && data.reversedFromId.size() <= 128
+        && data.correctionReason is string && data.correctionReason.size() <= 400
+        && data.createdByUid is string && data.createdByUid.size() > 0 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidTransactionTax(data) {
+      return data.keys().hasAll(['id', 'fiscalYearId', 'transactionId', 'subActivityId', 'treasurerOfficialId', 'paKpaUid', 'pptkUid', 'treasurerUid', 'viewerUids', 'taxTypeId', 'taxCode', 'taxName', 'taxBaseAmount', 'rate', 'taxAmount', 'withholdingDate', 'month', 'withholdingReference', 'paidAmount', 'remainingAmount', 'paymentStatus', 'description', 'status'])
+        && data.keys().hasOnly(['id', 'fiscalYearId', 'transactionId', 'subActivityId', 'treasurerOfficialId', 'paKpaUid', 'pptkUid', 'treasurerUid', 'viewerUids', 'taxTypeId', 'taxCode', 'taxName', 'taxBaseAmount', 'rate', 'taxAmount', 'withholdingDate', 'month', 'withholdingReference', 'paidAmount', 'remainingAmount', 'paymentStatus', 'description', 'status'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.fiscalYearId is string && data.fiscalYearId.size() > 0 && data.fiscalYearId.size() <= 64
+        && data.transactionId is string && data.transactionId.size() > 0 && data.transactionId.size() <= 128
+        && data.subActivityId is string && data.subActivityId.size() > 0 && data.subActivityId.size() <= 128
+        && data.treasurerOfficialId is string && data.treasurerOfficialId.size() > 0 && data.treasurerOfficialId.size() <= 128
+        && data.paKpaUid is string && data.paKpaUid.size() <= 128
+        && data.pptkUid is string && data.pptkUid.size() <= 128
+        && data.treasurerUid is string && data.treasurerUid.size() <= 128
+        && isValidBoundedList(data.viewerUids, 20)
+        && data.taxTypeId is string && data.taxTypeId.size() > 0 && data.taxTypeId.size() <= 128
+        && data.taxCode is string && data.taxCode.size() > 0 && data.taxCode.size() <= 64
+        && data.taxName is string && data.taxName.size() > 0 && data.taxName.size() <= 128
+        && data.taxBaseAmount is number && data.taxBaseAmount >= 0
+        && data.rate is number && data.rate >= 0
+        && data.taxAmount is number && data.taxAmount >= 0
+        && data.withholdingDate is string && data.withholdingDate.size() > 0 && data.withholdingDate.size() <= 32
+        && data.month is number && data.month >= 1 && data.month <= 12
+        && data.withholdingReference is string && data.withholdingReference.size() <= 128
+        && data.paidAmount is number && data.paidAmount >= 0
+        && data.remainingAmount is number && data.remainingAmount >= 0
+        && data.paymentStatus in ['BELUM_DISETOR', 'SEBAGIAN_DISETOR', 'SUDAH_DISETOR']
+        && data.description is string && data.description.size() > 0 && data.description.size() <= 600
+        && data.status in ['AKTIF', 'DIBATALKAN'];
+    }
+
+    function isValidTaxPayment(data) {
+      return data.keys().hasAll(['id', 'fiscalYearId', 'subActivityId', 'treasurerOfficialId', 'paKpaUid', 'pptkUid', 'treasurerUid', 'viewerUids', 'paymentDate', 'month', 'paymentReference', 'taxTypeId', 'taxCode', 'taxName', 'amount', 'ntpn', 'description', 'proofFileName', 'status'])
+        && data.keys().hasOnly(['id', 'fiscalYearId', 'subActivityId', 'treasurerOfficialId', 'paKpaUid', 'pptkUid', 'treasurerUid', 'viewerUids', 'paymentDate', 'month', 'paymentReference', 'taxTypeId', 'taxCode', 'taxName', 'amount', 'ntpn', 'description', 'proofFileName', 'status'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.fiscalYearId is string && data.fiscalYearId.size() > 0 && data.fiscalYearId.size() <= 64
+        && data.subActivityId is string && data.subActivityId.size() > 0 && data.subActivityId.size() <= 128
+        && data.treasurerOfficialId is string && data.treasurerOfficialId.size() > 0 && data.treasurerOfficialId.size() <= 128
+        && data.paKpaUid is string && data.paKpaUid.size() <= 128
+        && data.pptkUid is string && data.pptkUid.size() <= 128
+        && data.treasurerUid is string && data.treasurerUid.size() <= 128
+        && isValidBoundedList(data.viewerUids, 20)
+        && data.paymentDate is string && data.paymentDate.size() > 0 && data.paymentDate.size() <= 32
+        && data.month is number && data.month >= 1 && data.month <= 12
+        && data.paymentReference is string && data.paymentReference.size() > 0 && data.paymentReference.size() <= 128
+        && data.taxTypeId is string && data.taxTypeId.size() > 0 && data.taxTypeId.size() <= 128
+        && data.taxCode is string && data.taxCode.size() > 0 && data.taxCode.size() <= 64
+        && data.taxName is string && data.taxName.size() > 0 && data.taxName.size() <= 128
+        && data.amount is number && data.amount > 0
+        && data.ntpn is string && data.ntpn.size() <= 128
+        && data.description is string && data.description.size() > 0 && data.description.size() <= 600
+        && data.proofFileName is string && data.proofFileName.size() <= 250
+        && data.status in ['AKTIF', 'DIBATALKAN'];
+    }
+
+    function isValidTaxPaymentAllocation(data) {
+      return data.keys().hasAll(['id', 'fiscalYearId', 'taxPaymentId', 'transactionTaxId', 'allocatedAmount', 'treasurerUid', 'viewerUids'])
+        && data.keys().hasOnly(['id', 'fiscalYearId', 'taxPaymentId', 'transactionTaxId', 'allocatedAmount', 'treasurerUid', 'viewerUids'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.fiscalYearId is string && data.fiscalYearId.size() > 0 && data.fiscalYearId.size() <= 64
+        && data.taxPaymentId is string && data.taxPaymentId.size() > 0 && data.taxPaymentId.size() <= 128
+        && data.transactionTaxId is string && data.transactionTaxId.size() > 0 && data.transactionTaxId.size() <= 128
+        && data.allocatedAmount is number && data.allocatedAmount > 0
+        && data.treasurerUid is string && data.treasurerUid.size() <= 128
+        && isValidBoundedList(data.viewerUids, 20);
+    }
+
+    function isValidCashAccount(data) {
+      return data.keys().hasAll(['id', 'fiscalYearId', 'subActivityId', 'treasurerOfficialId', 'treasurerUid', 'cashOnHand', 'bankBalance', 'openingBalance', 'notes'])
+        && data.keys().hasOnly(['id', 'fiscalYearId', 'subActivityId', 'treasurerOfficialId', 'treasurerUid', 'cashOnHand', 'bankBalance', 'openingBalance', 'notes'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.fiscalYearId is string && data.fiscalYearId.size() > 0 && data.fiscalYearId.size() <= 64
+        && data.subActivityId is string && data.subActivityId.size() > 0 && data.subActivityId.size() <= 128
+        && data.treasurerOfficialId is string && data.treasurerOfficialId.size() > 0 && data.treasurerOfficialId.size() <= 128
+        && data.treasurerUid is string && data.treasurerUid.size() <= 128
+        && data.cashOnHand is number && data.cashOnHand >= 0
+        && data.bankBalance is number && data.bankBalance >= 0
+        && data.openingBalance is number && data.openingBalance >= 0
+        && data.notes is string && data.notes.size() <= 300;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'fiscalYearId', 'entityType', 'entityId', 'action', 'actorUid', 'actorName', 'actorRole', 'reason', 'beforeSummary', 'afterSummary', 'timestamp'])
+        && data.keys().hasOnly(['id', 'fiscalYearId', 'entityType', 'entityId', 'action', 'actorUid', 'actorName', 'actorRole', 'reason', 'beforeSummary', 'afterSummary', 'timestamp'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.fiscalYearId is string && data.fiscalYearId.size() > 0 && data.fiscalYearId.size() <= 64
+        && data.entityType is string && data.entityType.size() > 0 && data.entityType.size() <= 64
+        && data.entityId is string && data.entityId.size() > 0 && data.entityId.size() <= 128
+        && data.action is string && data.action.size() > 0 && data.action.size() <= 64
+        && data.actorUid == request.auth.uid
+        && data.actorName is string && data.actorName.size() > 0 && data.actorName.size() <= 200
+        && data.actorRole is string && data.actorRole.size() > 0 && data.actorRole.size() <= 32
+        && data.reason is string && data.reason.size() <= 500
+        && data.beforeSummary is string && data.beforeSummary.size() <= 1000
+        && data.afterSummary is string && data.afterSummary.size() <= 1000
+        && data.timestamp is string && data.timestamp.size() > 0 && data.timestamp.size() <= 64;
+    }
+
+    function isValidRolePermission(data) {
+      return data.keys().hasAll(['id', 'label', 'description', 'allowedMenus', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'label', 'description', 'allowedMenus', 'updatedAt'])
+        && data.id is string && isValidRole(data.id)
+        && data.label is string && data.label.size() > 0 && data.label.size() <= 100
+        && data.description is string && data.description.size() <= 400
+        && isValidBoundedList(data.allowedMenus, 60)
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    // ---------- Resource Access Helpers ----------
+    function canViewScopedDoc(data) {
+      return isAdmin()
+        || isBp()
+        || isPbpp()
+        || data.treasurerUid == request.auth.uid
+        || data.pptkUid == request.auth.uid
+        || data.paKpaUid == request.auth.uid
+        || (data.viewerUids is list && request.auth.uid in data.viewerUids);
+    }
+
+    function canOperateSubActivity(subActivityId) {
+      let sub = get(/databases/$(database)/documents/sub_activities/$(subActivityId)).data;
+      return isAdmin()
+        || isBp()
+        || (isTreasurer() && (sub.treasurerUid == request.auth.uid || sub.treasurerOfficialId == userDoc().officialId))
+        || (isPbpp() && (
+          ('pbppUids' in sub && request.auth.uid in sub.pbppUids) ||
+          ('pbppOfficialIds' in sub && userDoc().officialId != '' && userDoc().officialId in sub.pbppOfficialIds)
+        ));
+    }
+
+    // ---------- Connection Probe ----------
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // ---------- Collection Rules ----------
+    match /organizations/{orgId} {
+      allow get: if isValidId(orgId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(orgId) && isAdmin() && isValidOrganization(incoming());
+      allow update: if isValidId(orgId) && isAdmin() && isValidOrganization(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['regencyName', 'skpdCode', 'skpdName', 'skpdShortName', 'currency', 'citySignature', 'bkuFormatPattern', 'bkuPrefixCode', 'bkuResetMode', 'bkuStartSeq', 'npdFormatPattern', 'npdPrefixCode', 'npdResetMode', 'npdStartSeq', 'kopShowLogo', 'kopLogoDataUrl', 'kopLine1', 'kopLine2', 'kopAddress', 'kopContact', 'reportFooterNote', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /fiscal_years/{fyId} {
+      allow get: if isValidId(fyId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(fyId) && isAdmin() && isValidFiscalYear(incoming());
+      allow update: if isValidId(fyId) && isValidFiscalYear(incoming()) && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'isActive', 'activeBudgetVersion', 'isClosed'])) ||
+        ((isPaKpa() || isTreasurer()) && incoming().diff(existing()).affectedKeys().hasOnly(['activeBudgetVersion']))
+      );
+      allow delete: if false;
+    }
+
+    match /activities/{actId} {
+      allow get: if isValidId(actId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(actId) && isAdmin() && isValidActivity(incoming());
+      allow update: if isValidId(actId) && isAdmin() && isValidActivity(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'paKpaOfficialId', 'paKpaUid', 'isActive']);
+      allow delete: if isValidId(actId) && isAdmin();
+    }
+
+    match /sub_activities/{subActId} {
+      allow get: if isValidId(subActId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(subActId) && isAdmin() && isValidSubActivity(incoming())
+        && exists(/databases/$(database)/documents/activities/$(incoming().activityId));
+      allow update: if isValidId(subActId) && isAdmin() && isValidSubActivity(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['activityId', 'code', 'name', 'paKpaOfficialId', 'pptkOfficialId', 'treasurerOfficialId', 'paKpaUid', 'pptkUid', 'treasurerUid', 'pbppOfficialIds', 'pbppUids', 'isActive']);
+      allow delete: if isValidId(subActId) && isAdmin();
+    }
+
+    match /budget_accounts/{accId} {
+      allow get: if isValidId(accId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(accId) && isAdmin() && isValidBudgetAccount(incoming())
+        && exists(/databases/$(database)/documents/sub_activities/$(incoming().subActivityId));
+      allow update: if isValidId(accId) && isValidBudgetAccount(incoming()) && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['activityId', 'subActivityId', 'code', 'name', 'expenseType', 'fundingSource', 'definitiveAmount', 'revisedAmount', 'activeAmount', 'paKpaUid', 'pptkUid', 'treasurerUid', 'isActive'])) ||
+        ((isPaKpa() || canOperateSubActivity(existing().subActivityId)) && incoming().diff(existing()).affectedKeys().hasOnly(['revisedAmount', 'activeAmount']))
+      );
+      allow delete: if isValidId(accId) && isAdmin();
+    }
+
+    match /budget_versions/{verId} {
+      allow get: if isValidId(verId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(verId) && isAdmin() && isValidBudgetVersion(incoming());
+      allow update: if isValidId(verId) && isValidBudgetVersion(incoming()) && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'effectiveDate', 'docNumber', 'status'])) ||
+        (isPaKpa() && incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+      );
+      allow delete: if isValidId(verId) && isAdmin();
+    }
+
+    match /budget_changes/{chgId} {
+      allow get: if isValidId(chgId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(chgId) && (isAdmin() || isPaKpa() || canOperateSubActivity(incoming().subActivityId)) && isValidBudgetChange(incoming())
+        && incoming().changedByUid == request.auth.uid
+        && exists(/databases/$(database)/documents/budget_accounts/$(incoming().budgetAccountId));
+      allow update: if isValidId(chgId) && isValidBudgetChange(incoming()) && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['subActivityId', 'budgetAccountId', 'newAmount', 'difference', 'reason', 'effectiveDate', 'docNumber', 'status'])) ||
+        ((isPaKpa() || canOperateSubActivity(existing().subActivityId)) && existing().status in ['DRAFT', 'DISETUJUI'] && incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+      );
+      allow delete: if isValidId(chgId) && isAdmin();
+    }
+
+    match /officials/{offId} {
+      allow get: if isValidId(offId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(offId) && isAdmin() && isValidOfficial(incoming());
+      allow update: if isValidId(offId) && isAdmin() && isValidOfficial(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'frontTitle', 'backTitle', 'nip', 'skpd', 'position', 'officialType', 'isActive']);
+      allow delete: if isValidId(offId) && isAdmin();
+    }
+
+    match /assignments/{asgId} {
+      allow get: if isValidId(asgId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(asgId) && isAdmin() && isValidAssignment(incoming());
+      allow update: if isValidId(asgId) && isAdmin() && isValidAssignment(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['activityId', 'subActivityId', 'paKpaOfficialId', 'pptkOfficialId', 'treasurerOfficialId', 'pbppOfficialIds', 'effectiveDate', 'isActive', 'notes']);
+      allow delete: if isValidId(asgId) && isAdmin();
+    }
+
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+      allow create: if isValidId(uid) && isSignedIn() && isValidUserAccount(incoming()) && (
+        isAdmin() ||
+        (request.auth.uid == uid && incoming().id == uid && incoming().email == request.auth.token.email && (
+          (isBootstrappedAdmin() && incoming().role == 'ADMIN' && incoming().isActive == true) ||
+          (incoming().role == 'BPP' && incoming().officialId == '' && incoming().isActive == false)
+        ))
+      );
+      allow update: if isValidId(uid) && isValidUserAccount(incoming()) && incoming().id == existing().id && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'officialId', 'isActive'])) ||
+        (request.auth.uid == uid && incoming().diff(existing()).affectedKeys().hasOnly(['displayName']))
+      );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /user_invites/{inviteId} {
+      allow get: if isValidId(inviteId) && isSignedIn() && (isAdmin() || (request.auth.token.email_verified == true && resource.data.email == request.auth.token.email));
+      allow list: if isSignedIn() && (isAdmin() || (request.auth.token.email_verified == true && resource.data.email == request.auth.token.email));
+      allow create: if isValidId(inviteId) && isAdmin() && isValidUserInvite(incoming());
+      allow update: if isValidId(inviteId) && isAdmin() && isValidUserInvite(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'officialId', 'isActive']);
+      allow delete: if isValidId(inviteId) && isAdmin();
+    }
+
+    match /role_permissions/{roleId} {
+      allow get: if isValidId(roleId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(roleId) && isAdmin() && isValidRolePermission(incoming()) && incoming().id == roleId;
+      allow update: if isValidId(roleId) && isAdmin() && isValidRolePermission(incoming()) && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'description', 'allowedMenus', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /tax_types/{taxTypeId} {
+      allow get: if isValidId(taxTypeId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(taxTypeId) && isAdmin() && isValidTaxType(incoming());
+      allow update: if isValidId(taxTypeId) && isAdmin() && isValidTaxType(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['taxCode', 'taxName', 'status', 'defaultRate', 'calculationMethod', 'taxBase', 'effectiveStartDate', 'effectiveEndDate', 'description']);
+      allow delete: if false;
+    }
+
+    match /tax_rates/{rateId} {
+      allow get: if isValidId(rateId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(rateId) && isAdmin() && isValidTaxRate(incoming())
+        && exists(/databases/$(database)/documents/tax_types/$(incoming().taxTypeId));
+      allow update: if isValidId(rateId) && isAdmin() && isValidTaxRate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['rate', 'calculationMethod', 'taxBase', 'effectiveStartDate', 'effectiveEndDate', 'isActive', 'notes']);
+      allow delete: if false;
+    }
+
+    match /transactions/{txId} {
+      allow get: if isValidId(txId) && isActiveUser() && (isAdmin() || canViewScopedDoc(existing()));
+      allow list: if isActiveUser() && canViewScopedDoc(resource.data);
+      allow create: if isValidId(txId) && isValidTransaction(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && canOperateSubActivity(incoming().subActivityId);
+      allow update: if isValidId(txId) && isValidTransaction(incoming()) && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['txDate', 'month', 'txNumber', 'bkuNumber', 'proofNumber', 'spjNumber', 'activityId', 'subActivityId', 'budgetAccountId', 'description', 'recipientName', 'paymentMethod', 'expenseCategory', 'grossAmount', 'totalTaxAmount', 'netAmount', 'notes', 'supportingDocName', 'status', 'correctionReason', 'paKpaUid', 'pptkUid', 'treasurerUid', 'viewerUids'])) ||
+        (canOperateSubActivity(existing().subActivityId) && existing().status == 'AKTIF' && incoming().diff(existing()).affectedKeys().hasOnly(['txDate', 'month', 'txNumber', 'proofNumber', 'spjNumber', 'budgetAccountId', 'description', 'recipientName', 'paymentMethod', 'expenseCategory', 'grossAmount', 'totalTaxAmount', 'netAmount', 'notes', 'supportingDocName', 'status', 'correctionReason']))
+      );
+      allow delete: if isValidId(txId) && (isAdmin() || (canOperateSubActivity(existing().subActivityId) && existing().status != 'DIKUNCI'));
+    }
+
+    match /transaction_taxes/{txTaxId} {
+      allow get: if isValidId(txTaxId) && isActiveUser() && (isAdmin() || canViewScopedDoc(existing()));
+      allow list: if isActiveUser() && canViewScopedDoc(resource.data);
+      allow create: if isValidId(txTaxId) && isValidTransactionTax(incoming())
+        && canOperateSubActivity(incoming().subActivityId);
+      allow update: if isValidId(txTaxId) && isValidTransactionTax(incoming()) && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['subActivityId', 'taxTypeId', 'taxCode', 'taxName', 'taxBaseAmount', 'rate', 'taxAmount', 'withholdingDate', 'month', 'withholdingReference', 'paidAmount', 'remainingAmount', 'paymentStatus', 'description', 'status', 'paKpaUid', 'pptkUid', 'treasurerUid', 'viewerUids'])) ||
+        (canOperateSubActivity(existing().subActivityId) && existing().status == 'AKTIF' && incoming().diff(existing()).affectedKeys().hasOnly(['taxTypeId', 'taxCode', 'taxName', 'taxBaseAmount', 'rate', 'taxAmount', 'withholdingDate', 'month', 'withholdingReference', 'paidAmount', 'remainingAmount', 'paymentStatus', 'description', 'status']))
+      );
+      allow delete: if isValidId(txTaxId) && (isAdmin() || canOperateSubActivity(existing().subActivityId));
+    }
+
+    match /tax_payments/{payId} {
+      allow get: if isValidId(payId) && isActiveUser() && (isAdmin() || canViewScopedDoc(existing()));
+      allow list: if isActiveUser() && canViewScopedDoc(resource.data);
+      allow create: if isValidId(payId) && isValidTaxPayment(incoming())
+        && canOperateSubActivity(incoming().subActivityId);
+      allow update: if isValidId(payId) && isValidTaxPayment(incoming()) && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['subActivityId', 'paymentDate', 'month', 'paymentReference', 'ntpn', 'description', 'proofFileName', 'status', 'paKpaUid', 'pptkUid', 'treasurerUid', 'viewerUids'])) ||
+        (canOperateSubActivity(existing().subActivityId) && existing().status == 'AKTIF' && incoming().diff(existing()).affectedKeys().hasOnly(['paymentDate', 'month', 'paymentReference', 'ntpn', 'description', 'proofFileName', 'status']))
+      );
+      allow delete: if isValidId(payId) && (isAdmin() || canOperateSubActivity(existing().subActivityId));
+    }
+
+    match /tax_payment_allocations/{allocId} {
+      allow get: if isValidId(allocId) && isActiveUser() && (isAdmin() || canViewScopedDoc(existing()));
+      allow list: if isActiveUser() && canViewScopedDoc(resource.data);
+      allow create: if isValidId(allocId) && isValidTaxPaymentAllocation(incoming())
+        && (isAdmin() || isTreasurer() || isPbpp());
+      allow update: if isValidId(allocId) && isAdmin() && isValidTaxPaymentAllocation(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['treasurerUid', 'viewerUids']);
+      allow delete: if isValidId(allocId) && (
+        isAdmin()
+        || isBp()
+        || ((isTreasurer() || isPbpp()) && (
+          existing().treasurerUid == request.auth.uid
+          || (
+            exists(/databases/$(database)/documents/tax_payments/$(existing().taxPaymentId))
+            && canOperateSubActivity(get(/databases/$(database)/documents/tax_payments/$(existing().taxPaymentId)).data.subActivityId)
+          )
+        ))
+      );
+    }
+
+    match /cash_accounts/{cashId} {
+      allow get: if isValidId(cashId) && isActiveUser();
+      allow list: if isActiveUser() && (isAdmin() || isBp() || isPbpp() || resource.data.treasurerUid == request.auth.uid);
+      allow create: if isValidId(cashId) && (isAdmin() || canOperateSubActivity(incoming().subActivityId)) && isValidCashAccount(incoming());
+      allow update: if isValidId(cashId) && isValidCashAccount(incoming()) && (
+        (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['subActivityId', 'cashOnHand', 'bankBalance', 'openingBalance', 'notes', 'treasurerUid'])) ||
+        ((isTreasurer() || isPbpp()) && (existing().treasurerUid == request.auth.uid || canOperateSubActivity(existing().subActivityId)) && incoming().diff(existing()).affectedKeys().hasOnly(['cashOnHand', 'bankBalance', 'notes']))
+      );
+      allow delete: if isValidId(cashId) && isAdmin();
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isActiveUser() && (isAdmin() || isPaKpa() || existing().actorUid == request.auth.uid);
+      allow list: if isActiveUser() && (isAdmin() || isPaKpa() || resource.data.actorUid == request.auth.uid);
+      allow create: if isValidId(logId) && isActiveUser() && isValidAuditLog(incoming());
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

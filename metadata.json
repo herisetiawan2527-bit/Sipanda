@@ -1,0 +1,8 @@
+{
+  "name": "APLIKASI SIPANDA BKPSDM",
+  "description": "Sistem Informasi Pengendalian Anggaran dan Administrasi Keuangan SKPD (SIPANDA) BKPSDM Kabupaten Cilacap",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

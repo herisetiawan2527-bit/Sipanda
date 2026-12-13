@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: 'Open Sans', 'Montserrat', Arial, sans-serif;
+  --font-sans: 'Open Sans', 'Roboto', Arial, sans-serif;
+  --font-mono: 'Open Sans', 'Roboto', Arial, sans-serif;
+}
+
+@layer base {
+  html {
+    font-size: 15px;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #ffffff;
+    color: #212529;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    color: #121516;
+  }
+}
+
+.sipanda-formal-app .font-mono {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.sticky-filter-bar {
+  position: sticky;
+  top: 61px;
+  z-index: 20;
+  background-color: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(4px);
+}
+
+@page pdf-modal-exact {
+  margin: 0;
+}
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-area {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .print-page-break {
+    page-break-after: always;
+    break-after: page;
+  }
+
+  body.printing-pdf-modal > *:not(.print-pdf-portal) {
+    display: none !important;
+  }
+
+  body.printing-pdf-modal .print-pdf-portal,
+  .print-pdf-portal {
+    page: pdf-modal-exact;
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .print-pdf-portal img {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 !important;
+    padding: 0 !important;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .print-pdf-portal img:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+}
